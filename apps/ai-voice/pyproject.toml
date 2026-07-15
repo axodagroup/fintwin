@@ -7,7 +7,7 @@ name = "finpilot-ai-voice"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
-  "fastapi>=0.115,<1",
+  "fastapi>=0.139.0,<1",
   "pydantic>=2.10,<3",
   "uvicorn[standard]>=0.34,<1",
 ]
