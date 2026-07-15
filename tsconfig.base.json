@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "useUnknownInCatchVariables": true,
+    "esModuleInterop": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@fintwin/contracts": ["packages/contracts/src/index.ts"],
+      "@fintwin/domain-primitives": ["packages/domain-primitives/src/index.ts"],
+      "@fintwin/security": ["packages/security/src/index.ts"],
+      "@fintwin/observability": ["packages/observability/src/index.ts"],
+      "@fintwin/provider-mock": ["provider-adapters/mock/src/index.ts"],
+      "@fintwin/provider-obp": ["provider-adapters/obp/src/index.ts"]
+    }
+  }
+}

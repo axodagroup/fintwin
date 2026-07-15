@@ -1,0 +1,11 @@
+# Replace the individual bootstrap owner with team aliases as soon as the FinPilot organization exists.
+* @Saim-9211
+
+/apps/core-api/src/modules/payments/ @Saim-9211
+/apps/workers/src/payment-executor.ts @Saim-9211
+/packages/security/ @Saim-9211
+/prisma/migrations/ @Saim-9211
+/provider-adapters/ @Saim-9211
+/apps/ai-voice/app/ @Saim-9211
+/infra/ @Saim-9211
+/deploy/ @Saim-9211

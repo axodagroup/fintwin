@@ -1,0 +1,33 @@
+openapi: 3.1.0
+info:
+  title: FinPilot Core API
+  version: 0.1.0
+  description: Initial fail-closed API surface. Financial routes are added only after session and ownership controls exist.
+servers:
+  - url: /v1
+paths:
+  /meta/capabilities:
+    get:
+      operationId: getCapabilities
+      security: []
+      responses:
+        "200":
+          description: Product safety capabilities
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+components:
+  schemas:
+    ProblemDetails:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, detail, correlationId]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { type: string }
+        detail: { type: string }
+        correlationId: { type: string }

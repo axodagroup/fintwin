@@ -1,0 +1,345 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../packages/database/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  schemas  = ["identity", "banking", "insights", "payments", "platform", "audit"]
+}
+
+enum ConnectionState {
+  PENDING
+  ACTIVE_SYNCING
+  ACTIVE
+  DEGRADED
+  REAUTH_REQUIRED
+  REVOKING
+  REVOKED
+  EXPIRED
+  QUARANTINED
+
+  @@schema("banking")
+}
+
+enum PaymentState {
+  DRAFT
+  PRESENTED
+  CHALLENGE_PENDING
+  AUTHORIZED
+  SUBMITTING
+  SUBMISSION_UNKNOWN
+  ACCEPTED
+  SETTLED
+  FAILED
+  REVERSED
+  CANCELLED
+  EXPIRED
+
+  @@schema("payments")
+}
+
+model User {
+  id           String   @id @db.Uuid
+  idpSubject   String   @unique @map("idp_subject")
+  status       String
+  locale       String
+  baseCurrency String   @map("base_currency") @db.Char(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("users")
+  @@schema("identity")
+}
+
+model Device {
+  id            String    @id @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  credentialRef String    @map("credential_ref")
+  publicKey     Bytes?    @map("public_key")
+  trustState    String    @map("trust_state")
+  lastSeenAt    DateTime? @map("last_seen_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@map("devices")
+  @@schema("identity")
+}
+
+model DataAccessGrant {
+  id                    String    @id @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  purpose               String
+  requestedScopes       String[]  @map("requested_scopes")
+  status                String
+  acceptedPolicyVersion String    @map("accepted_policy_version")
+  revokedAt             DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@index([userId, status])
+  @@map("data_access_grants")
+  @@schema("banking")
+}
+
+model BankConnection {
+  id                   String          @id @db.Uuid
+  userId               String          @map("user_id") @db.Uuid
+  provider             String
+  state                ConnectionState
+  dataAccessGrantId    String          @map("data_access_grant_id") @db.Uuid
+  lastSuccessfulSyncAt DateTime?       @map("last_successful_sync_at") @db.Timestamptz(6)
+  staleReason          String?         @map("stale_reason")
+  createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, state])
+  @@map("connections")
+  @@schema("banking")
+}
+
+model ProviderGrant {
+  id                 String    @id @db.Uuid
+  connectionId       String    @map("connection_id") @db.Uuid
+  externalConsentId  String    @map("external_consent_id")
+  grantedScopes      String[]  @map("granted_scopes")
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(6)
+  tokenCiphertextRef String    @map("token_ciphertext_ref")
+  keyVersion         String    @map("key_version")
+  revokedAt          DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@unique([connectionId, externalConsentId])
+  @@map("provider_grants")
+  @@schema("banking")
+}
+
+model Account {
+  id                String   @id @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  connectionId      String   @map("connection_id") @db.Uuid
+  providerAccountId String   @map("provider_account_id")
+  type              String
+  nativeCurrency    String   @map("native_currency") @db.Char(3)
+  maskedIdentifier  String   @map("masked_identifier")
+  status            String
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([connectionId, providerAccountId])
+  @@index([userId, status])
+  @@map("accounts")
+  @@schema("banking")
+}
+
+model BalanceSnapshot {
+  id           String   @id @db.Uuid
+  accountId    String   @map("account_id") @db.Uuid
+  amountMinor  BigInt   @map("amount_minor")
+  currency     String   @db.Char(3)
+  providerAsOf DateTime @map("provider_as_of") @db.Timestamptz(6)
+  receivedAt   DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+  payloadHash  String   @map("payload_hash")
+
+  @@unique([accountId, providerAsOf, payloadHash])
+  @@map("balance_snapshots")
+  @@schema("banking")
+}
+
+model BankTransaction {
+  id                     String    @id @db.Uuid
+  accountId              String    @map("account_id") @db.Uuid
+  providerTransactionKey String    @map("provider_transaction_key")
+  revision               Int
+  status                 String
+  amountMinor            BigInt    @map("amount_minor")
+  currency               String    @db.Char(3)
+  pendingAt              DateTime? @map("pending_at") @db.Timestamptz(6)
+  bookedAt               DateTime? @map("booked_at") @db.Timestamptz(6)
+  supersedesId           String?   @map("supersedes_id") @db.Uuid
+  payloadHash            String    @map("payload_hash")
+
+  @@unique([accountId, providerTransactionKey, revision])
+  @@index([accountId, bookedAt])
+  @@map("transactions")
+  @@schema("banking")
+}
+
+model FxRate {
+  id            String   @id @db.Uuid
+  baseCurrency  String   @map("base_currency") @db.Char(3)
+  quoteCurrency String   @map("quote_currency") @db.Char(3)
+  rateDecimal   Decimal  @map("rate_decimal") @db.Decimal(24, 12)
+  source        String
+  asOf          DateTime @map("as_of") @db.Timestamptz(6)
+  retrievedAt   DateTime @map("retrieved_at") @db.Timestamptz(6)
+  version       Int
+
+  @@unique([baseCurrency, quoteCurrency, source, asOf, version])
+  @@map("fx_rates")
+  @@schema("banking")
+}
+
+model FeatureSnapshot {
+  id             String   @id @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  coverageStart  DateTime @map("coverage_start") @db.Timestamptz(6)
+  coverageEnd    DateTime @map("coverage_end") @db.Timestamptz(6)
+  freshness      Json
+  missingData    Json     @map("missing_data")
+  featureVersion String   @map("feature_version")
+  evidenceRefs   Json     @map("evidence_refs")
+
+  @@index([userId, featureVersion])
+  @@map("feature_snapshots")
+  @@schema("insights")
+}
+
+model Insight {
+  id          String   @id @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  type        String
+  ruleVersion String   @map("rule_version")
+  confidence  Decimal  @db.Decimal(5, 4)
+  status      String
+  evidence    Json
+  generatedAt DateTime @map("generated_at") @db.Timestamptz(6)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([userId, status, generatedAt])
+  @@map("insights")
+  @@schema("insights")
+}
+
+model Recipient {
+  id                  String   @id @db.Uuid
+  userId              String   @map("user_id") @db.Uuid
+  provider            String
+  providerRecipientId String   @map("provider_recipient_id")
+  displayName         String   @map("display_name")
+  maskedAccount       String   @map("masked_account")
+  currency            String   @db.Char(3)
+  status              String
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([userId, provider, providerRecipientId])
+  @@index([userId, status])
+  @@map("recipients")
+  @@schema("payments")
+}
+
+model PaymentIntent {
+  id               String       @db.Uuid
+  userId           String       @map("user_id") @db.Uuid
+  version          Int
+  sourceAccountId  String       @map("source_account_id") @db.Uuid
+  recipientId      String       @map("recipient_id") @db.Uuid
+  amountMinor      BigInt       @map("amount_minor")
+  currency         String       @db.Char(3)
+  feeMinor         BigInt       @map("fee_minor")
+  state            PaymentState
+  canonicalDetails Json         @map("canonical_details")
+  detailsDigest    String       @map("details_digest")
+  expiresAt        DateTime     @map("expires_at") @db.Timestamptz(6)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@id([id, version])
+  @@index([userId, state])
+  @@map("payment_intents")
+  @@schema("payments")
+}
+
+model Presentation {
+  id            String   @id @db.Uuid
+  intentId      String   @map("intent_id") @db.Uuid
+  intentVersion Int      @map("intent_version")
+  channel       String
+  payloadDigest String   @map("payload_digest")
+  presentedAt   DateTime @map("presented_at") @db.Timestamptz(6)
+  locale        String
+
+  @@unique([intentId, intentVersion, payloadDigest])
+  @@map("presentations")
+  @@schema("payments")
+}
+
+model Challenge {
+  id             String   @id @db.Uuid
+  intentId       String   @map("intent_id") @db.Uuid
+  intentVersion  Int      @map("intent_version")
+  method         String
+  nonceHash      String   @unique @map("nonce_hash")
+  attempts       Int      @default(0)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+  result         String?
+  providerScaRef String?  @map("provider_sca_ref")
+
+  @@index([intentId, intentVersion])
+  @@map("challenges")
+  @@schema("payments")
+}
+
+model ApprovalArtifact {
+  id                     String    @id @db.Uuid
+  intentId               String    @map("intent_id") @db.Uuid
+  intentVersion          Int       @map("intent_version")
+  userId                 String    @map("user_id") @db.Uuid
+  deviceOrSessionRef     String    @map("device_or_session_ref")
+  method                 String
+  challengeId            String    @map("challenge_id") @db.Uuid
+  nonceHash              String    @unique @map("nonce_hash")
+  canonicalDetailsDigest String    @map("canonical_details_digest")
+  signature              Bytes
+  keyVersion             String    @map("key_version")
+  issuedAt               DateTime  @map("issued_at") @db.Timestamptz(6)
+  expiresAt              DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt             DateTime? @map("consumed_at") @db.Timestamptz(6)
+
+  @@unique([intentId, intentVersion])
+  @@map("approval_artifacts")
+  @@schema("payments")
+}
+
+model SubmissionAttempt {
+  id                     String    @id @db.Uuid
+  intentId               String    @map("intent_id") @db.Uuid
+  intentVersion          Int       @map("intent_version")
+  executorFence          BigInt    @map("executor_fence")
+  providerIdempotencyKey String    @unique @map("provider_idempotency_key")
+  requestDigest          String    @map("request_digest")
+  startedAt              DateTime  @map("started_at") @db.Timestamptz(6)
+  bytesSentAt            DateTime? @map("bytes_sent_at") @db.Timestamptz(6)
+  outcome                String?
+  providerRef            String?   @map("provider_ref")
+
+  @@unique([intentId, intentVersion])
+  @@map("submission_attempts")
+  @@schema("payments")
+}
+
+model OutboxEvent {
+  eventId       String    @id @map("event_id") @db.Uuid
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id")
+  eventType     String    @map("event_type")
+  schemaVersion Int       @map("schema_version")
+  payload       Json
+  status        String
+  leaseUntil    DateTime? @map("lease_until") @db.Timestamptz(6)
+  attempts      Int       @default(0)
+  occurredAt    DateTime  @map("occurred_at") @db.Timestamptz(6)
+
+  @@index([status, leaseUntil, occurredAt])
+  @@map("outbox_events")
+  @@schema("platform")
+}
+
+model AuditEvent {
+  id            String   @id @db.Uuid
+  actor         String
+  action        String
+  resource      String
+  outcome       String
+  correlationId String   @map("correlation_id")
+  metadataHash  String   @map("metadata_hash")
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz(6)
+
+  @@index([occurredAt])
+  @@map("audit_events")
+  @@schema("audit")
+}
