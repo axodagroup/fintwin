@@ -30,7 +30,7 @@
     "@nestjs/common": "11.1.28",
     "@nestjs/core": "11.1.28",
     "@nestjs/platform-fastify": "11.1.28",
-    "@prisma/client": "6.19.3",
+    "@prisma/client": "7.9.0",
     "dotenv": "17.4.2",
     "fastify": "5.10.0",
     "reflect-metadata": "0.2.2",
